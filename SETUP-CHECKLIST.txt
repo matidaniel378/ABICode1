@@ -1,0 +1,15 @@
+ABICode quick start
+===================
+
+1. Extract this ZIP.
+2. Open the ABICode folder in a terminal.
+3. Run: npm install
+4. Run: Copy-Item .env.example .env   (PowerShell)
+5. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env.
+6. Run the SQL migration in your dedicated Supabase project's SQL Editor.
+7. Create a Supabase Auth user, then add its UUID to public.abicode_admins.
+8. Run: npm run dev
+9. Visit /admin to publish apps and APK releases.
+10. Deploy to Vercel with the same two environment variables.
+
+Never expose the Supabase service-role key in the website.
