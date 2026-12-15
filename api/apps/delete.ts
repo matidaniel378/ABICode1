@@ -2,10 +2,10 @@ import { DeleteObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3'
 import {
   ApiError, assertObjectKey, createR2Client, getRequestBody, isUuid, requireAdmin,
   requirePost, sendApiError, type ApiRequest, type ApiResponse
-} from '../../server/r2'
+} from '../../server/r2.js'
 import {
   ABICODE_STORAGE_BUCKET, getSupabaseIconStoragePath, isSafeSupabaseStoragePath
-} from '../../server/appDeletion'
+} from '../../server/appDeletion.js'
 
 type AppAsset = { key: string; provider: 'r2' | 'supabase'; label: string }
 

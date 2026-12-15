@@ -2,7 +2,7 @@ import { AbortMultipartUploadCommand, DeleteObjectCommand } from '@aws-sdk/clien
 import {
   assertObjectKey, createR2Client, getRequestBody, requireAdmin,
   requirePost, sendApiError, type ApiRequest, type ApiResponse
-} from '../../../server/r2'
+} from '../../../server/r2.js'
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (!requirePost(req, res)) return

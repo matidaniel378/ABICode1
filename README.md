@@ -38,6 +38,8 @@ Open the local URL printed by Vite, usually `http://localhost:5173`.
 
 Without Supabase credentials, the site runs without published app data. The admin dashboard and actual publishing are disabled until Supabase is configured.
 
+`npm run dev` starts Vite only; its `/api/` requests return 404. To test APK uploads and other serverless API routes locally, install and authenticate the Vercel CLI, then run `npm run dev:vercel` from the repository root. This serves the frontend and API routes at `http://localhost:3000`.
+
 ## 3. Configure Supabase
 
 1. Create a new Supabase project for ABICode.
@@ -112,10 +114,10 @@ Vercel automatically discovers the root-level `api/` TypeScript files as Node.js
 
 ### Test the API locally
 
-The regular `npm run dev` starts Vite only. Install/authenticate the Vercel CLI if needed, then from the repository root run this exact command:
+Install/authenticate the Vercel CLI if needed, then from the repository root run:
 
-```powershell
-vercel dev
+```bash
+npm run dev:vercel
 ```
 
 It serves the frontend and API routes at `http://localhost:3000`. To confirm Vercel routed a request to the function (GET is intentionally unsupported), use a second terminal:

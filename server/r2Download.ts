@@ -1,7 +1,7 @@
 import { GetObjectCommand, type S3Client } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { ApiError, assertObjectKey } from './r2'
+import { ApiError, assertObjectKey } from './r2.js'
 
 export async function resolvePublishedR2Object(
   supabase: SupabaseClient,
