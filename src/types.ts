@@ -13,6 +13,9 @@ export type AppRecord = {
   cover_url: string | null
   website_url: string | null
   apk_file_path?: string | null
+  apk_storage_provider?: 'supabase' | 'r2' | null
+  apk_file_name?: string | null
+  apk_file_size?: number | null
   apk_download_url?: string | null
   is_published: boolean
   created_at: string
@@ -26,6 +29,7 @@ export type ReleaseRecord = {
   build_number: number
   release_notes: string
   file_path: string | null
+  file_storage_provider?: 'supabase' | 'r2' | null
   file_name: string | null
   file_size: number | null
   is_latest: boolean

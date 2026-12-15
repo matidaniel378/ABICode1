@@ -1,4 +1,4 @@
-export const MAX_APK_SIZE = 512 * 1024 * 1024
+export const MAX_APK_SIZE = 500 * 1024 * 1024
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 export function slugFromName(name: string) {

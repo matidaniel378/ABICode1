@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ArrowDownToLine, ArrowRight, ArrowUpRight, Boxes, Check, ChevronDown, Code2, ExternalLink, Github, Globe2, LayoutDashboard, LogOut, Menu, Package, Plus, QrCode, ShieldCheck, Smartphone, Sparkles, UploadCloud, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowRight, ArrowUpRight, Boxes, Check, ChevronDown, Code2, ExternalLink, Github, Globe2, LayoutDashboard, LogOut, Menu, Package, Plus, QrCode, ShieldCheck, Smartphone, Sparkles, Trash2, UploadCloud, X } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { isSupabaseConfigured, supabase, APK_BUCKET } from './supabase'
 import { isValidApk, isValidHttpUrl, MAX_APK_SIZE, SLUG_PATTERN, slugFromName } from './appValidation'
+import { getApkDownloadUrl } from './apkDownloads'
+import { deleteR2Object, uploadApkToR2, type R2UploadProgress, type R2UploadScope, type R2UploadResult } from './r2Upload'
 import type { AppRecord, DeliveryType, ReleaseRecord } from './types'
 
 function Brand({ light = false }: { light?: boolean }) {
@@ -124,19 +126,28 @@ function AppDetails() {
   const [busy, setBusy] = useState(false)
   const [downloadError, setDownloadError] = useState('')
   const url = typeof window !== 'undefined' ? window.location.href : ''
-  const download = async (path?: string | null) => {
+  const download = async (
+    path: string | null | undefined,
+    provider: 'supabase' | 'r2' | null | undefined,
+    scope: 'app' | 'release',
+    recordId: string
+  ) => {
     if (!path) { setDownloadError('The publisher has not uploaded an APK for this application yet.'); return }
     setBusy(true); setDownloadError('')
-    const signed = await getDownloadUrl(path)
-    if (signed) window.location.href = signed
-    else setDownloadError('Could not create a download link. Check the Supabase storage configuration.')
+    try {
+      const signed = await getApkDownloadUrl({ path, provider, scope, recordId }, getDownloadUrl)
+      if (signed) window.location.href = signed
+      else setDownloadError('Could not create a download link. Check the storage configuration.')
+    } catch (error) {
+      setDownloadError(error instanceof Error ? error.message : 'Could not create a download link.')
+    }
     setBusy(false)
   }
   if (!app) return <><Header/><main className="page-main"><div className="container empty-state"><h2>Application not found</h2><Link className="text-link" to="/apps">Back to applications</Link></div></main><Footer/></>
   const deliveryType = getDeliveryType(app)
   const supportsWeb = deliveryType !== 'android'
   const supportsAndroid = deliveryType !== 'web'
-  return <><Header/><main className="page-main"><div className="container"><Link className="back-link" to="/apps">← All applications</Link><div className="detail-layout"><div className="detail-main"><div className="detail-title"><AppIcon app={app}/><div><div className="eyebrow">{app.category}</div><h1>{app.name}</h1><p>{app.tagline}</p></div></div><div className="detail-panel"><h2>About this application</h2><p>{app.description}</p><div className="feature-points"><span><Check size={16}/> Thoughtfully designed</span><span><Check size={16}/> Built for everyday use</span><span><Check size={16}/> Published by ABICode</span></div></div><div className="detail-panel"><h2>{release ? 'Latest release' : 'Get the application'}</h2>{release && <><div className="release-head"><strong>Version {release.version}</strong><span>{new Date(release.created_at).toLocaleDateString()}</span></div><p className="release-notes">{release.release_notes || 'Release notes have not been added.'}</p></>}{supportsWeb && app.website_url && <a className="button button-primary" href={app.website_url} target="_blank" rel="noreferrer"><ExternalLink size={17}/> Open Application</a>}{supportsAndroid && (app.apk_download_url ? <a className="button button-primary" href={app.apk_download_url} target="_blank" rel="noreferrer"><ArrowDownToLine size={17}/> Install / Download APK</a> : app.apk_file_path ? <button className="button button-primary" onClick={() => void download(app.apk_file_path)} disabled={busy}>{busy ? 'Preparing download...' : <><ArrowDownToLine size={17}/> Install / Download APK</>}</button> : release?.file_path ? <button className="button button-primary" onClick={() => void download(release.file_path)} disabled={busy}>{busy ? 'Preparing download...' : <><ArrowDownToLine size={17}/> Download Android APK</>}</button> : <p className="helper-text">APK download will be available when the publisher adds an Android distribution source.</p>)}{downloadError && <p className="form-error">{downloadError}</p>}{supportsWeb && !app.website_url && <p className="helper-text">A website URL has not been added yet.</p>}{!release && !supportsAndroid && <p>No published releases yet.</p>}</div></div><aside className="detail-aside"><div className="qr-panel"><div className="eyebrow">GET THE APP</div><div className="qr-frame"><QRCodeSVG value={url} size={180} level="M" includeMargin/></div><strong>Scan to open this page</strong><p>Open your phone camera and scan the code to visit this application page.</p></div><div className="meta-panel"><div><span>Platform</span><strong>{app.platform.join(', ')}</strong></div><div><span>Category</span><strong>{app.category}</strong></div><div><span>Publisher</span><strong>ABICode</strong></div></div></aside></div></div></main><Footer/></>
+  return <><Header/><main className="page-main"><div className="container"><Link className="back-link" to="/apps">← All applications</Link><div className="detail-layout"><div className="detail-main"><div className="detail-title"><AppIcon app={app}/><div><div className="eyebrow">{app.category}</div><h1>{app.name}</h1><p>{app.tagline}</p></div></div><div className="detail-panel"><h2>About this application</h2><p>{app.description}</p><div className="feature-points"><span><Check size={16}/> Thoughtfully designed</span><span><Check size={16}/> Built for everyday use</span><span><Check size={16}/> Published by ABICode</span></div></div><div className="detail-panel"><h2>{release ? 'Latest release' : 'Get the application'}</h2>{release && <><div className="release-head"><strong>Version {release.version}</strong><span>{new Date(release.created_at).toLocaleDateString()}</span></div><p className="release-notes">{release.release_notes || 'Release notes have not been added.'}</p></>}{supportsWeb && app.website_url && <a className="button button-primary" href={app.website_url} target="_blank" rel="noreferrer"><ExternalLink size={17}/> Open Application</a>}{supportsAndroid && (app.apk_download_url ? <a className="button button-primary" href={app.apk_download_url} target="_blank" rel="noreferrer"><ArrowDownToLine size={17}/> Install / Download APK</a> : app.apk_file_path ? <button className="button button-primary" onClick={() => void download(app.apk_file_path, app.apk_storage_provider, 'app', app.id)} disabled={busy}>{busy ? 'Preparing download...' : <><ArrowDownToLine size={17}/> Install / Download APK</>}</button> : release?.file_path ? <button className="button button-primary" onClick={() => void download(release.file_path, release.file_storage_provider, 'release', release.id)} disabled={busy}>{busy ? 'Preparing download...' : <><ArrowDownToLine size={17}/> Download Android APK</>}</button> : <p className="helper-text">APK download will be available when the publisher adds an Android distribution source.</p>)}{downloadError && <p className="form-error">{downloadError}</p>}{supportsWeb && !app.website_url && <p className="helper-text">A website URL has not been added yet.</p>}{!release && !supportsAndroid && <p>No published releases yet.</p>}</div></div><aside className="detail-aside"><div className="qr-panel"><div className="eyebrow">GET THE APP</div><div className="qr-frame"><QRCodeSVG value={url} size={180} level="M" includeMargin/></div><strong>Scan to open this page</strong><p>Open your phone camera and scan the code to visit this application page.</p></div><div className="meta-panel"><div><span>Platform</span><strong>{app.platform.join(', ')}</strong></div><div><span>Category</span><strong>{app.category}</strong></div><div><span>Publisher</span><strong>ABICode</strong></div></div></aside></div></div></main><Footer/></>
 }
 type ApplicationForm = {
   name: string
@@ -149,6 +160,9 @@ type ApplicationForm = {
   website_url: string
   apk_source: 'upload' | 'url'
   apk_file_path: string | null
+  apk_storage_provider: 'supabase' | 'r2'
+  apk_file_name: string | null
+  apk_file_size: number | null
   apk_download_url: string
   is_published: boolean
 }
@@ -156,7 +170,8 @@ function newApplicationForm(): ApplicationForm {
   return {
     name: '', slug: '', tagline: '', description: '', category: 'Productivity',
     platform: 'Android', delivery_type: 'android', website_url: '', apk_source: 'upload',
-    apk_file_path: null, apk_download_url: '', is_published: true
+    apk_file_path: null, apk_storage_provider: 'supabase', apk_file_name: null,
+    apk_file_size: null, apk_download_url: '', is_published: true
   }
 }
 function AdminLogin({ onLogin }: { onLogin: () => void }) {
@@ -191,6 +206,14 @@ function AdminSidebar({ email, onSignOut }: { email?: string; onSignOut: () => v
     <div className="admin-side-bottom"><span>{email}</span><button type="button" onClick={onSignOut}><LogOut size={16}/> Sign out</button></div>
   </aside>
 }
+function ApkTransferProgress({ progress, onCancel }: { progress: R2UploadProgress; onCancel: () => void }) {
+  const percent = Math.floor(progress.uploadedBytes / progress.totalBytes * 100)
+  return <div className="apk-transfer-progress" role="status">
+    <div><span>Uploading APK</span><strong>{percent}%</strong></div>
+    <progress value={progress.uploadedBytes} max={progress.totalBytes} aria-label={`APK upload ${percent}% complete`}/>
+    <button type="button" className="button button-outline button-small" onClick={onCancel}>Cancel upload</button>
+  </div>
+}
 function Admin() {
   const [session, setSession] = useState<any>(null)
   const [authorized, setAuthorized] = useState(false)
@@ -200,6 +223,7 @@ function Admin() {
   const [error, setError] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<AppRecord | null>(null)
+  const [deleteCandidate, setDeleteCandidate] = useState<AppRecord | null>(null)
   const [form, setForm] = useState<ApplicationForm>(newApplicationForm)
   const [slugCustomized, setSlugCustomized] = useState(false)
   const [releaseApp, setReleaseApp] = useState<AppRecord | null>(null)
@@ -207,7 +231,34 @@ function Admin() {
   const [apk, setApk] = useState<File | null>(null)
   const [appApk, setAppApk] = useState<File | null>(null)
   const [icon, setIcon] = useState<File | null>(null)
+  const [uploadProgress, setUploadProgress] = useState<R2UploadProgress | null>(null)
+  const uploadAbortController = useRef<AbortController | null>(null)
   const nav = useNavigate()
+  const uploadApk = async (file: File, appId: string, scope: R2UploadScope): Promise<R2UploadResult> => {
+    if (!supabase) throw new Error('Supabase is not configured.')
+    const { data, error } = await supabase.auth.getSession()
+    if (error) throw new Error(error.message)
+    if (!data.session?.access_token) throw new Error('Your session expired. Sign in again.')
+    const controller = new AbortController()
+    uploadAbortController.current = controller
+    try {
+      return await uploadApkToR2(file, appId, scope, data.session.access_token, setUploadProgress, controller.signal)
+    } finally {
+      if (uploadAbortController.current === controller) uploadAbortController.current = null
+      setUploadProgress(null)
+    }
+  }
+  const cleanupR2Object = async (key: string) => {
+    if (!supabase) return
+    const { data, error } = await supabase.auth.getSession()
+    if (error || !data.session?.access_token) {
+      console.error('Could not authenticate R2 cleanup:', error?.message || 'Publisher session is unavailable.')
+      return
+    }
+    await deleteR2Object(key, data.session.access_token).catch(cleanupError => {
+      console.error('Could not remove an unreferenced R2 APK:', cleanupError)
+    })
+  }
   useEffect(() => {
     if (!supabase) return
     supabase.auth.getSession().then(({data}) => setSession(data.session))
@@ -233,53 +284,98 @@ function Admin() {
   const saveApp = async (e: FormEvent) => {
     e.preventDefault(); if (!supabase) return
     setError(''); setMessage('')
+    const name = form.name.trim()
+    const tagline = form.tagline.trim()
+    const description = form.description.trim()
+    const category = form.category.trim()
+    const rawPlatforms = form.platform.split(',')
+    const platforms = rawPlatforms.map(platform => platform.trim()).filter(Boolean)
+    if (!name || !tagline || !description || !category) {
+      setError('Application name, tagline, description, and category are required.')
+      return
+    }
+    if (!platforms.length || platforms.length !== rawPlatforms.length) {
+      setError('Enter one or more supported platforms separated by commas.')
+      return
+    }
+    if (new Set(platforms.map(platform => platform.toLowerCase())).size !== platforms.length) {
+      setError('Each supported platform can only be listed once.')
+      return
+    }
+    if (!['web', 'android', 'web_android'].includes(form.delivery_type)) {
+      setError('Choose a valid application delivery type.')
+      return
+    }
     if (!SLUG_PATTERN.test(form.slug)) { setError('Use lowercase letters and numbers separated by single hyphens for the URL slug.'); return }
     const needsWebsite = form.delivery_type !== 'android'
     const needsAndroid = form.delivery_type !== 'web'
-    const keepingExistingDelivery = Boolean(editing && getDeliveryType(editing) === form.delivery_type)
     const websiteUrl = form.website_url.trim()
     const apkUrl = form.apk_download_url.trim()
     if (needsWebsite && !isValidHttpUrl(websiteUrl)) { setError('Enter a valid website URL beginning with http:// or https://.'); return }
     if (needsAndroid && form.apk_source === 'url' && !isValidHttpUrl(apkUrl)) { setError('Enter a valid APK download URL beginning with http:// or https://.'); return }
-    if (needsAndroid && form.apk_source === 'upload' && appApk && !isValidApk(appApk)) { setError('Choose a valid .apk file no larger than 512 MB.'); return }
-    if (needsAndroid && form.apk_source === 'upload' && !appApk && !form.apk_file_path && !keepingExistingDelivery) { setError('Choose an APK file or provide an APK download URL.'); return }
+    if (needsAndroid && form.apk_source === 'upload' && appApk && !isValidApk(appApk)) { setError('Choose a valid .apk file no larger than 500 MB.'); return }
+    if (needsAndroid && form.apk_source === 'upload' && !appApk && !form.apk_file_path) { setError('Choose an APK file or provide an APK download URL.'); return }
+    if (needsAndroid && !['upload', 'url'].includes(form.apk_source)) { setError('Choose a valid Android distribution source.'); return }
+    if (icon && (!icon.type.startsWith('image/') || icon.size > 5 * 1024 * 1024)) {
+      setError('Choose an image file no larger than 5 MB for the application icon.')
+      return
+    }
     setBusy(true)
     const { data: duplicate, error: duplicateError } = await supabase.from('apps').select('id').eq('slug', form.slug)
     if (duplicateError) { setError(duplicateError.message); setBusy(false); return }
     if (duplicate?.some(row => row.id !== editing?.id)) { setError('That URL slug is already in use. Choose another slug.'); setBusy(false); return }
 
+    const appId = editing?.id || crypto.randomUUID()
+    let uploadedApk: R2UploadResult | null = null
+    if (needsAndroid && form.apk_source === 'upload' && appApk) {
+      try {
+        uploadedApk = await uploadApk(appApk, appId, 'app')
+      } catch (uploadError) {
+        setError(uploadError instanceof Error ? uploadError.message : 'APK upload failed.')
+        setBusy(false)
+        return
+      }
+    }
+
     let apk_file_path: string | null = null
     let apk_download_url: string | null = null
     if (needsAndroid) {
-      if (form.apk_source === 'url') apk_download_url = apkUrl
-      else if (appApk) {
-        const path = `apps/${crypto.randomUUID()}/${Date.now()}-${appApk.name.replace(/[^a-zA-Z0-9._-]/g, '-')}`
-        const upload = await supabase.storage.from(APK_BUCKET).upload(path, appApk, {
-          contentType: 'application/vnd.android.package-archive',
-          upsert: false
-        })
-        if (upload.error) { setError(upload.error.message); setBusy(false); return }
-        apk_file_path = path
-      } else apk_file_path = form.apk_file_path
+      if (form.apk_source === 'url') {
+        apk_file_path = form.apk_file_path
+        apk_download_url = apkUrl
+      }
+      else apk_file_path = uploadedApk?.key || form.apk_file_path
+    } else if (editing) {
+      apk_file_path = form.apk_file_path
+      apk_download_url = form.apk_download_url || null
     }
 
     let icon_url: string | null = editing?.icon_url || null
+    let uploadedIconPath: string | null = null
     if (icon) {
       const path = `icons/${crypto.randomUUID()}-${icon.name.replace(/[^a-zA-Z0-9._-]/g,'-')}`
       const up = await supabase.storage.from(APK_BUCKET).upload(path, icon, {upsert:false})
-      if (up.error) { setError(up.error.message); setBusy(false); return }
+      if (up.error) {
+        if (uploadedApk) await cleanupR2Object(uploadedApk.key)
+        setError(up.error.message); setBusy(false); return
+      }
+      uploadedIconPath = path
       const pub = supabase.storage.from(APK_BUCKET).getPublicUrl(path); icon_url = pub.data.publicUrl
     }
     const payload = {
-      name: form.name,
+      id: appId,
+      name,
       slug: form.slug,
-      tagline: form.tagline,
-      description: form.description,
-      category: form.category,
-      platform: form.platform.split(',').map(x => x.trim()).filter(Boolean),
+      tagline,
+      description,
+      category,
+      platform: platforms,
       delivery_type: form.delivery_type,
       website_url: needsWebsite ? websiteUrl : null,
       apk_file_path,
+      apk_storage_provider: uploadedApk ? 'r2' : apk_file_path ? form.apk_storage_provider : 'supabase',
+      apk_file_name: uploadedApk?.fileName || (apk_file_path ? form.apk_file_name : null),
+      apk_file_size: uploadedApk?.fileSize || (apk_file_path ? form.apk_file_size : null),
       apk_download_url,
       is_published: form.is_published,
       icon_url
@@ -287,7 +383,15 @@ function Admin() {
     const result = editing
       ? await supabase.from('apps').update(payload).eq('id', editing.id)
       : await supabase.from('apps').insert(payload)
-    if (result.error) setError(result.error.message)
+    if (result.error) {
+      if (uploadedApk) await cleanupR2Object(uploadedApk.key)
+      const iconCleanup = uploadedIconPath
+        ? await supabase.storage.from(APK_BUCKET).remove([uploadedIconPath])
+        : { error: null }
+      setError(iconCleanup.error
+        ? `${result.error.message} The replacement icon could not be removed: ${iconCleanup.error.message}`
+        : result.error.message)
+    }
     else { setMessage('Application saved.'); setShowForm(false); setAppApk(null); await load() }
     setBusy(false)
   }
@@ -299,7 +403,11 @@ function Admin() {
       category: a.category, platform: a.platform.join(', '), delivery_type: deliveryType,
       website_url: a.website_url || '',
       apk_source: a.apk_download_url ? 'url' : 'upload',
-      apk_file_path: a.apk_file_path || null, apk_download_url: a.apk_download_url || '',
+      apk_file_path: a.apk_file_path || null,
+      apk_storage_provider: a.apk_storage_provider === 'r2' ? 'r2' : 'supabase',
+      apk_file_name: a.apk_file_name || null,
+      apk_file_size: a.apk_file_size || null,
+      apk_download_url: a.apk_download_url || '',
       is_published: a.is_published
     })
     setSlugCustomized(true)
@@ -307,17 +415,90 @@ function Admin() {
     setAppApk(null)
     setShowForm(true)
   }
+  const deleteApp = async (target: AppRecord) => {
+    if (!supabase) return
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const { data, error: sessionError } = await supabase.auth.getSession()
+      if (sessionError) throw new Error(sessionError.message)
+      if (!data.session?.access_token) throw new Error('Your session expired. Sign in again.')
+      const response = await fetch('/api/apps/delete', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${data.session.access_token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ appId: target.id })
+      })
+      const result = await response.json() as {
+        deleted?: boolean
+        message?: string
+        error?: string
+        failedFiles?: Array<{ file: string; error: string }>
+        retainedSharedFiles?: number
+      }
+      if (!response.ok) throw new Error(result.error || `Application deletion failed (${response.status}).`)
+      if (!result.deleted) {
+        const failures = (result.failedFiles || [])
+          .map(item => `${item.file}: ${item.error}`)
+          .join('; ')
+        await load()
+        setError(`${result.message || 'The application was not deleted.'}${failures ? ` ${failures}` : ''}`)
+        return
+      }
+      setDeleteCandidate(null)
+      await load()
+      setMessage(result.retainedSharedFiles
+        ? `${target.name} was deleted. ${result.retainedSharedFiles} shared file(s) were retained.`
+        : `${target.name} was permanently deleted.`)
+    } catch (deleteError) {
+      await load()
+      setError(deleteError instanceof Error ? deleteError.message : 'Application deletion failed.')
+    } finally {
+      setBusy(false)
+    }
+  }
   const createRelease = async (e: FormEvent) => {
     e.preventDefault(); if (!supabase || !releaseApp || !apk) return setError('Choose an APK file before publishing.')
-    if (!isValidApk(apk)) return setError('Choose a valid .apk file no larger than 512 MB.')
+    if (!isValidApk(apk)) return setError('Choose a valid .apk file no larger than 500 MB.')
     setBusy(true); setError(''); setMessage('')
-    const path = `releases/${releaseApp.id}/${Date.now()}-${apk.name.replace(/[^a-zA-Z0-9._-]/g,'-')}`
-    const upload = await supabase.storage.from(APK_BUCKET).upload(path, apk, {contentType:'application/vnd.android.package-archive', upsert:false})
-    if (upload.error) { setError(upload.error.message); setBusy(false); return }
+    let uploadedApk: R2UploadResult
+    try {
+      uploadedApk = await uploadApk(apk, releaseApp.id, 'release')
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : 'APK upload failed.')
+      setBusy(false)
+      return
+    }
+    const previousLatest = releaseApp.releases?.find(item => item.is_latest)
     const { error: clearError } = await supabase.from('app_releases').update({is_latest:false}).eq('app_id',releaseApp.id)
-    if (clearError) { setError(clearError.message); setBusy(false); return }
-    const { error: insertError } = await supabase.from('app_releases').insert({app_id:releaseApp.id,version:release.version,build_number:Number(release.build_number),release_notes:release.release_notes,file_path:path,file_name:apk.name,file_size:apk.size,is_latest:true,is_published:true})
-    if (insertError) setError(insertError.message)
+    if (clearError) {
+      await cleanupR2Object(uploadedApk.key)
+      setError(clearError.message); setBusy(false); return
+    }
+    const { error: insertError } = await supabase.from('app_releases').insert({
+      app_id: releaseApp.id,
+      version: release.version,
+      build_number: Number(release.build_number),
+      release_notes: release.release_notes,
+      file_path: uploadedApk.key,
+      file_storage_provider: 'r2',
+      file_name: uploadedApk.fileName,
+      file_size: uploadedApk.fileSize,
+      is_latest: true,
+      is_published: true
+    })
+    if (insertError) {
+      await cleanupR2Object(uploadedApk.key)
+      const restoreResult = previousLatest
+        ? await supabase.from('app_releases').update({is_latest:true}).eq('id',previousLatest.id)
+        : { error: null }
+      setError(restoreResult.error
+        ? `${insertError.message} The previous latest release could not be restored: ${restoreResult.error.message}`
+        : insertError.message)
+    }
     else { setMessage(`Version ${release.version} uploaded and published.`); setReleaseApp(null); setApk(null); await load() }
     setBusy(false)
   }
@@ -346,6 +527,7 @@ function Admin() {
           <div className="admin-app-actions">
             <button className="button button-outline button-small" onClick={()=>editApp(a)}>Edit</button>
             <button className="button button-dark button-small" onClick={()=>{setReleaseApp(a);setRelease({version:'1.0.0',build_number:String((a.releases?.length||0)+1),release_notes:''});setApk(null)}}><UploadCloud size={15}/> Release APK</button>
+            <button type="button" className="button button-delete button-small" disabled={busy} onClick={()=>{setError('');setDeleteCandidate(a)}}><Trash2 size={14}/> Delete Permanently</button>
           </div>
         </div>)}
         {!apps.length && <div className="empty-state"><Package/><p>No apps yet. Add your first application.</p></div>}
@@ -367,7 +549,8 @@ function Admin() {
         </select></label>
         {form.apk_source === 'upload' ? <>
           <label>Android APK file<input type="file" accept=".apk,application/vnd.android.package-archive" onChange={e => setAppApk(e.target.files?.[0] || null)}/></label>
-          {appApk ? <p className="helper-text">{appApk.name} · {(appApk.size / 1024 / 1024).toFixed(1)} MB (maximum 512 MB)</p> : form.apk_file_path && <p className="helper-text">An uploaded APK is already attached. Select a new file to replace it.</p>}
+          {appApk ? <p className="helper-text">{appApk.name} · {(appApk.size / 1024 / 1024).toFixed(1)} MB (maximum 500 MB)</p> : form.apk_file_path && <p className="helper-text">An uploaded APK is already attached. Select a new file to replace it.</p>}
+          {uploadProgress && <ApkTransferProgress progress={uploadProgress} onCancel={() => uploadAbortController.current?.abort()}/>}
         </> : <label>APK download URL<input type="url" required value={form.apk_download_url} onChange={e => setForm(current => ({...current, apk_download_url: e.target.value}))} placeholder="https://example.com/app.apk"/></label>}
       </>}
       <label>Short tagline<input required value={form.tagline} onChange={e => setForm({...form, tagline: e.target.value})}/></label>
@@ -377,7 +560,18 @@ function Admin() {
       <label className="check-label"><input type="checkbox" checked={form.is_published} onChange={e => setForm({...form, is_published: e.target.checked})}/> Publish this application</label>
       <button className="button button-primary full" disabled={busy}>{busy ? 'Saving...' : 'Save application'}</button>
     </form></div>}
-    {releaseApp && <div className="modal-backdrop"><form className="modal" role="dialog" aria-modal="true" aria-labelledby="release-modal-title" onSubmit={createRelease}><div className="modal-head"><h2 id="release-modal-title">Publish APK · {releaseApp.name}</h2><button type="button" className="icon-button" aria-label="Close APK release form" onClick={()=>setReleaseApp(null)}><X/></button></div>{error && <p className="form-error" role="alert">{error}</p>}<div className="form-two"><label>Version<input required value={release.version} onChange={e=>setRelease({...release,version:e.target.value})}/></label><label>Build number<input type="number" min="1" required value={release.build_number} onChange={e=>setRelease({...release,build_number:e.target.value})}/></label></div><label>Release notes<textarea rows={4} value={release.release_notes} onChange={e=>setRelease({...release,release_notes:e.target.value})} placeholder="What's new in this release?"/></label><label>Android APK file<input type="file" accept=".apk,application/vnd.android.package-archive" required onChange={e=>setApk(e.target.files?.[0]||null)}/></label>{apk && <p className="helper-text">{apk.name} · {(apk.size/1024/1024).toFixed(1)} MB</p>}<div className="notice">Uploading a new release makes it the latest published version.</div><button className="button button-primary full" disabled={busy || !apk}>{busy?'Uploading release...':'Upload and publish APK'}</button></form></div>}
+    {deleteCandidate && <div className="modal-backdrop">
+      <section className="modal delete-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="delete-application-title" aria-describedby="delete-application-warning">
+        <div className="modal-head"><h2 id="delete-application-title">Delete {deleteCandidate.name} permanently?</h2><button type="button" className="icon-button" aria-label="Close delete confirmation" disabled={busy} onClick={()=>setDeleteCandidate(null)}><X/></button></div>
+        <p id="delete-application-warning">This permanently removes the application, its releases, and ABICode-managed APK and icon files. This action cannot be undone.</p>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <div className="delete-confirm-actions">
+          <button type="button" className="button button-outline" disabled={busy} onClick={()=>setDeleteCandidate(null)}>Cancel</button>
+          <button type="button" className="button button-delete" disabled={busy} onClick={()=>void deleteApp(deleteCandidate)}>{busy ? 'Deleting…' : 'Delete Permanently'}</button>
+        </div>
+      </section>
+    </div>}
+    {releaseApp && <div className="modal-backdrop"><form className="modal" role="dialog" aria-modal="true" aria-labelledby="release-modal-title" onSubmit={createRelease}><div className="modal-head"><h2 id="release-modal-title">Publish APK · {releaseApp.name}</h2><button type="button" className="icon-button" aria-label="Close APK release form" onClick={()=>setReleaseApp(null)}><X/></button></div>{error && <p className="form-error" role="alert">{error}</p>}<div className="form-two"><label>Version<input required value={release.version} onChange={e=>setRelease({...release,version:e.target.value})}/></label><label>Build number<input type="number" min="1" required value={release.build_number} onChange={e=>setRelease({...release,build_number:e.target.value})}/></label></div><label>Release notes<textarea rows={4} value={release.release_notes} onChange={e=>setRelease({...release,release_notes:e.target.value})} placeholder="What's new in this release?"/></label><label>Android APK file<input type="file" accept=".apk,application/vnd.android.package-archive" required onChange={e=>setApk(e.target.files?.[0]||null)}/></label>{apk && <p className="helper-text">{apk.name} · {(apk.size/1024/1024).toFixed(1)} MB (maximum 500 MB)</p>}{uploadProgress && <ApkTransferProgress progress={uploadProgress} onCancel={() => uploadAbortController.current?.abort()}/>}<div className="notice">Uploading a new release makes it the latest published version.</div><button className="button button-primary full" disabled={busy || !apk}>{busy?'Uploading release...':'Upload and publish APK'}</button></form></div>}
   </div>
 }
 export default function App() {
