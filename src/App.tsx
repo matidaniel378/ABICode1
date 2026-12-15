@@ -6,22 +6,14 @@ import { isSupabaseConfigured, supabase, APK_BUCKET } from './supabase'
 import { isValidApk, isValidHttpUrl, MAX_APK_SIZE, SLUG_PATTERN, slugFromName } from './appValidation'
 import type { AppRecord, DeliveryType, ReleaseRecord } from './types'
 
-const demoApps: AppRecord[] = [{
-  id: 'demo-ideamine', name: 'IdeaMine', slug: 'ideamine',
-  tagline: 'Ideas take shape.', description: 'Capture ideas in the moment, turn them into actionable tasks, and keep your best thinking moving forward.',
-  category: 'Productivity', platform: ['Android'], icon_url: null, cover_url: null, website_url: null,
-  is_published: true, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-  releases: [{ id: 'demo-release', app_id: 'demo-ideamine', version: '1.0.0', build_number: 1, release_notes: 'First public preview. Connect Supabase and publish an APK from the admin dashboard to activate downloads.', file_path: null, file_name: null, file_size: null, is_latest: true, is_published: true, created_at: new Date().toISOString() }]
-}]
-
 function Brand({ light = false }: { light?: boolean }) {
   return <Link to="/" className={`brand ${light ? 'brand-light' : ''}`}><img src="/abicode-mark.svg" alt="" /><span>ABI<span>Code</span></span></Link>
 }
 function Header() {
   const [open, setOpen] = useState(false)
   return <header className="site-header"><div className="container nav-wrap"><Brand /><nav id="primary-navigation" className={open ? 'nav-links nav-open' : 'nav-links'}>
-    <NavLink to="/apps" onClick={() => setOpen(false)}>Apps</NavLink><Link to="/#about" onClick={() => setOpen(false)}>About</Link><Link to="/#contact" onClick={() => setOpen(false)}>Contact</Link>
-  </nav><div className="nav-actions"><button className="menu-toggle" aria-controls="primary-navigation" aria-expanded={open} onClick={() => setOpen(!open)} aria-label={open ? 'Close menu' : 'Open menu'}>{open ? <X/> : <Menu/>}</button></div></div></header>
+    <NavLink to="/apps" onClick={() => setOpen(false)}>Applications</NavLink><Link to="/#about" onClick={() => setOpen(false)}>About</Link><Link to="/#contact" onClick={() => setOpen(false)}>Contact</Link>
+  </nav><div className="nav-actions"><button type="button" className="menu-toggle" aria-controls="primary-navigation" aria-expanded={open} onClick={() => setOpen(!open)} aria-label={open ? 'Close menu' : 'Open menu'}>{open ? <X/> : <Menu/>}</button></div></div></header>
 }
 function Footer() {
   return <footer className="footer"><div className="container footer-inner"><div><Brand/><p>Independent software. Thoughtfully built.</p></div><div className="footer-right"><Link to="/admin" aria-label="ABICode publisher sign in, copyright 2026" style={{ color: 'inherit', fontWeight: 400 }}>© 2026 ABICode</Link></div></div></footer>
@@ -30,7 +22,7 @@ function AppIcon({ app, size = 'large' }: { app: AppRecord; size?: 'small' | 'la
   return <div className={`app-icon ${size}`}>{app.icon_url ? <img src={app.icon_url} alt={`${app.name} icon`}/> : <span>{app.name.slice(0,1).toUpperCase()}</span>}</div>
 }
 function useApps() {
-  const [apps, setApps] = useState<AppRecord[]>(demoApps)
+  const [apps, setApps] = useState<AppRecord[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const refresh = async () => {
@@ -45,14 +37,26 @@ function useApps() {
   return { apps, loading, error, refresh }
 }
 function Home() {
-  const { apps } = useApps()
+  const { apps, loading, error } = useApps()
   const { hash } = useLocation()
   useEffect(() => {
     if (hash === '#about' || hash === '#contact') document.getElementById(hash.slice(1))?.scrollIntoView()
   }, [hash])
   return <><Header/><main>
-    <section className="hero"><div className="container hero-grid"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-dot"/> INDEPENDENT SOFTWARE STUDIO</div><h1>Ideas become<br/><em>something real.</em></h1><p className="hero-lede">ABICode is where useful software is imagined, built, and shared. Explore the projects and applications made to solve real problems.</p><div className="hero-actions"><Link className="button button-primary" to="/apps">Explore applications <ArrowRight size={17}/></Link><a className="text-link" href="#about">Discover ABICode <ArrowUpRight size={16}/></a></div><div className="hero-note"><span className="note-line"/>Built with curiosity. Shared with purpose.</div></div><div className="hero-art"><div className="art-orbit orbit-one"/><div className="art-orbit orbit-two"/><div className="art-core"><img src="/abicode-mark.svg" alt="ABICode symbol"/></div><div className="floating-card card-code"><Code2 size={17}/><span>Build with intent</span></div><div className="floating-card card-app"><Smartphone size={17}/><span>Made for people</span></div><div className="art-caption">A home for what we build.</div></div></div></section>
-    <section className="ticker"><div className="container ticker-inner"><span>SOFTWARE</span><i/><span>PRODUCTS</span><i/><span>EXPERIMENTS</span><i/><span>IDEAS IN ACTION</span></div></section>
+    <section className="hero"><div className="container hero-grid">
+      <div className="hero-copy">
+        <div className="eyebrow"><span className="eyebrow-dot"/> INDEPENDENT SOFTWARE STUDIO</div>
+        <h1>Ideas become<br/><em>something real.</em></h1>
+        <p className="hero-lede">ABICode is where useful software is imagined, built, and shared. Explore the projects and applications made to solve real problems.</p>
+        <div className="hero-actions"><Link className="button button-primary" to="/admin">Publish Your App <ArrowUpRight size={16}/></Link><a className="text-link" href="#about">Discover ABICode <ArrowUpRight size={16}/></a></div>
+        <div className="hero-note"><span className="note-line"/>Built with curiosity. Shared with purpose.</div>
+      </div>
+      <div className="hero-art" aria-hidden="true"><div className="art-orbit orbit-one"/><div className="art-orbit orbit-two"/><div className="art-core"><img src="/abicode-mark.svg" alt=""/></div><div className="floating-card card-code"><Code2 size={17}/><span>Build with intent</span></div><div className="floating-card card-app"><Smartphone size={17}/><span>Made for people</span></div><div className="art-caption">A home for what we build.</div></div>
+    </div></section>
+    <section className="section apps-section" id="applications"><div className="container">
+      <div className="section-heading"><div><div className="eyebrow">APPLICATIONS, ALL IN ONE PLACE</div><h2>Find what <em>fits.</em></h2><p className="marketplace-intro">Explore published web applications and Android apps. Open tools in your browser or download them to your device.</p></div><Link className="text-link" to="/apps">Explore marketplace <ArrowRight size={16}/></Link></div>
+      {loading ? <p className="marketplace-state">Loading published applications...</p> : error ? <div className="notice notice-error">{error}</div> : apps.length ? <div className="app-grid">{apps.slice(0, 3).map(app => <AppCard key={app.id} app={app}/>)}</div> : <div className="marketplace-empty"><Package size={22}/><p>New applications will be listed here as they are published.</p><Link className="text-link" to="/apps">Browse all applications <ArrowRight size={15}/></Link></div>}
+    </div></section>
     <section className="section about-page" id="about">
       <div className="container">
         <header className="about-heading">
@@ -89,7 +93,6 @@ function Home() {
         </div>
       </div>
     </section>
-    <section className="section apps-section"><div className="container"><div className="section-heading"><div><div className="eyebrow">THE RELEASE SHELF</div><h2>Made and <em>released.</em></h2></div><Link className="text-link" to="/apps">View all apps <ArrowRight size={16}/></Link></div><div className="app-grid">{apps.slice(0,3).map(a => <AppCard key={a.id} app={a}/>)}</div></div></section>
     <section className="section contact-section" id="contact"><div className="container about-grid"><div><div className="eyebrow">CONTACT</div><h2>Get in <em>touch.</em></h2></div><div className="about-text"><p>For questions about ABICode or its applications, contact us directly.</p><p><strong>Email</strong><br/><a className="text-link" href="mailto:matidaniel378@gmail.com">matidaniel378@gmail.com</a></p><p><strong>Phone</strong><br/><a className="text-link" href="tel:+251983080263">+251983080263</a></p></div></div></section>
   </main><Footer/></>
 }
@@ -101,7 +104,7 @@ function AppsPage() {
   const { apps, loading, error } = useApps()
   const [search, setSearch] = useState('')
   const filtered = useMemo(() => apps.filter(a => `${a.name} ${a.tagline} ${a.category}`.toLowerCase().includes(search.toLowerCase())), [apps, search])
-  return <><Header/><main className="page-main"><div className="container"><div className="page-intro"><div className="eyebrow">APPLICATION DIRECTORY</div><h1>Tools for the <em>real world.</em></h1><p>Explore applications built and published by ABICode.</p></div><div className="search-row"><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search applications..." aria-label="Search applications"/><span>{filtered.length} {filtered.length === 1 ? 'application' : 'applications'}</span></div>{!isSupabaseConfigured && <div className="notice"><Sparkles size={17}/> Preview mode is showing a sample IdeaMine listing. Connect Supabase and publish a release to activate real downloads.</div>}{error && <div className="notice notice-error">{error}</div>}{loading ? <p>Loading applications...</p> : filtered.length ? <div className="app-grid directory-grid">{filtered.map(a => <AppCard key={a.id} app={a}/>)}</div> : <div className="empty-state"><Package size={32}/><h3>No applications found</h3><p>Try another search term.</p></div>}</div></main><Footer/></>
+  return <><Header/><main className="page-main"><div className="container"><div className="page-intro"><div className="eyebrow">APPLICATION DIRECTORY</div><h1>Tools for the <em>real world.</em></h1><p>Explore applications built and published by ABICode.</p></div><div className="search-row"><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search applications..." aria-label="Search applications"/><span>{filtered.length} {filtered.length === 1 ? 'application' : 'applications'}</span></div>{!isSupabaseConfigured && <div className="notice"><Sparkles size={17}/> Connect Supabase to see applications published to ABICode.</div>}{error && <div className="notice notice-error">{error}</div>}{loading ? <p>Loading applications...</p> : filtered.length ? <div className="app-grid directory-grid">{filtered.map(a => <AppCard key={a.id} app={a}/>)}</div> : <div className="empty-state"><Package size={32}/><h3>No applications found</h3><p>Try another search term.</p></div>}</div></main><Footer/></>
 }
 async function getDownloadUrl(path: string) {
   if (!supabase) return null
@@ -116,7 +119,7 @@ function getDeliveryType(app: AppRecord): DeliveryType {
 function AppDetails() {
   const { slug } = useParams()
   const { apps } = useApps()
-  const app = apps.find(a => a.slug === slug) || (slug === 'ideamine' ? demoApps[0] : undefined)
+  const app = apps.find(a => a.slug === slug)
   const release = app?.releases?.find(r => r.is_latest) || app?.releases?.[0]
   const [busy, setBusy] = useState(false)
   const [downloadError, setDownloadError] = useState('')
