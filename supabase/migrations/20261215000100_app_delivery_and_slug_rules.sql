@@ -16,10 +16,10 @@ alter table public.apps
 update public.apps
 set delivery_type = case
   when website_url is not null and exists (
-    select 1 from unnest(platform) as p where lower(p) = 'android'
+    select 1 from unnest(platform) as platform_name(value) where lower(value) = 'android'
   ) then 'web_android'
   when website_url is not null then 'web'
-  when exists (select 1 from unnest(platform) as p where lower(p) = 'web') then 'web'
+  when exists (select 1 from unnest(platform) as platform_name(value) where lower(value) = 'web') then 'web'
   else 'android'
 end;
 

@@ -16,7 +16,10 @@ export function isValidHttpUrl(value: string) {
 }
 
 export function isValidApk(file: File) {
-  const allowedTypes = ['', 'application/vnd.android.package-archive', 'application/octet-stream']
+  const allowedTypes = [
+    '', 'application/vnd.android.package-archive', 'application/octet-stream',
+    'application/x-android-package-archive'
+  ]
   return file.name.toLowerCase().endsWith('.apk')
     && allowedTypes.includes(file.type)
     && file.size > 0

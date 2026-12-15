@@ -233,12 +233,13 @@ function Admin() {
     if (!SLUG_PATTERN.test(form.slug)) { setError('Use lowercase letters and numbers separated by single hyphens for the URL slug.'); return }
     const needsWebsite = form.delivery_type !== 'android'
     const needsAndroid = form.delivery_type !== 'web'
+    const keepingExistingDelivery = Boolean(editing && getDeliveryType(editing) === form.delivery_type)
     const websiteUrl = form.website_url.trim()
     const apkUrl = form.apk_download_url.trim()
     if (needsWebsite && !isValidHttpUrl(websiteUrl)) { setError('Enter a valid website URL beginning with http:// or https://.'); return }
     if (needsAndroid && form.apk_source === 'url' && !isValidHttpUrl(apkUrl)) { setError('Enter a valid APK download URL beginning with http:// or https://.'); return }
     if (needsAndroid && form.apk_source === 'upload' && appApk && !isValidApk(appApk)) { setError('Choose a valid .apk file no larger than 512 MB.'); return }
-    if (needsAndroid && form.apk_source === 'upload' && !appApk && !form.apk_file_path) { setError('Choose an APK file or provide an APK download URL.'); return }
+    if (needsAndroid && form.apk_source === 'upload' && !appApk && !form.apk_file_path && !keepingExistingDelivery) { setError('Choose an APK file or provide an APK download URL.'); return }
     setBusy(true)
     const { data: duplicate, error: duplicateError } = await supabase.from('apps').select('id').eq('slug', form.slug)
     if (duplicateError) { setError(duplicateError.message); setBusy(false); return }
@@ -305,6 +306,7 @@ function Admin() {
   }
   const createRelease = async (e: FormEvent) => {
     e.preventDefault(); if (!supabase || !releaseApp || !apk) return setError('Choose an APK file before publishing.')
+    if (!isValidApk(apk)) return setError('Choose a valid .apk file no larger than 512 MB.')
     setBusy(true); setError(''); setMessage('')
     const path = `releases/${releaseApp.id}/${Date.now()}-${apk.name.replace(/[^a-zA-Z0-9._-]/g,'-')}`
     const upload = await supabase.storage.from(APK_BUCKET).upload(path, apk, {contentType:'application/vnd.android.package-archive', upsert:false})
