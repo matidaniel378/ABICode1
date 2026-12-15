@@ -26,6 +26,6 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }))
     res.status(200).json({ ok: true })
   } catch (error) {
-    sendApiError(res, error)
+    sendApiError(res, error, 'cleanup')
   }
 }

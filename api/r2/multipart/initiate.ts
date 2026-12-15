@@ -36,6 +36,6 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     if (!result.UploadId) throw new ApiError(502, 'R2 did not start the multipart upload.')
     res.status(200).json({ uploadId: result.UploadId, key, partSize: MULTIPART_PART_SIZE })
   } catch (error) {
-    sendApiError(res, error)
+    sendApiError(res, error, 'initiate')
   }
 }

@@ -54,6 +54,6 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       fileSize: head.ContentLength
     })
   } catch (error) {
-    sendApiError(res, error)
+    sendApiError(res, error, 'complete')
   }
 }

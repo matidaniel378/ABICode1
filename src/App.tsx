@@ -5,7 +5,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { isSupabaseConfigured, supabase, APK_BUCKET } from './supabase'
 import { isValidApk, isValidHttpUrl, MAX_APK_SIZE, SLUG_PATTERN, slugFromName } from './appValidation'
 import { getApkDownloadUrl } from './apkDownloads'
-import { deleteR2Object, uploadApkToR2, type R2UploadProgress, type R2UploadScope, type R2UploadResult } from './r2Upload'
+import { deleteR2Object, getR2UploadErrorMessage, getR2UploadFailureContext, uploadApkToR2, type R2UploadProgress, type R2UploadScope, type R2UploadResult } from './r2Upload'
 import type { AppRecord, DeliveryType, ReleaseRecord } from './types'
 
 function Brand({ light = false }: { light?: boolean }) {
@@ -252,11 +252,11 @@ function Admin() {
     if (!supabase) return
     const { data, error } = await supabase.auth.getSession()
     if (error || !data.session?.access_token) {
-      console.error('Could not authenticate R2 cleanup:', error?.message || 'Publisher session is unavailable.')
+      console.error('Could not authenticate R2 cleanup.', { category: 'authentication', stage: 'cleanup' })
       return
     }
     await deleteR2Object(key, data.session.access_token).catch(cleanupError => {
-      console.error('Could not remove an unreferenced R2 APK:', cleanupError)
+      console.error('Could not remove an unreferenced R2 APK.', getR2UploadFailureContext(cleanupError))
     })
   }
   useEffect(() => {
@@ -331,7 +331,7 @@ function Admin() {
       try {
         uploadedApk = await uploadApk(appApk, appId, 'app')
       } catch (uploadError) {
-        setError(uploadError instanceof Error ? uploadError.message : 'APK upload failed.')
+        setError(getR2UploadErrorMessage(uploadError))
         setBusy(false)
         return
       }
@@ -468,7 +468,7 @@ function Admin() {
     try {
       uploadedApk = await uploadApk(apk, releaseApp.id, 'release')
     } catch (uploadError) {
-      setError(uploadError instanceof Error ? uploadError.message : 'APK upload failed.')
+      setError(getR2UploadErrorMessage(uploadError))
       setBusy(false)
       return
     }

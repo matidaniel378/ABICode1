@@ -26,6 +26,6 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     }), { expiresIn: 600 })
     res.status(200).json({ url })
   } catch (error) {
-    sendApiError(res, error)
+    sendApiError(res, error, 'part-url')
   }
 }

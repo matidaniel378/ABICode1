@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { uploadApkToR2 } from '../src/r2Upload'
-import { assertUploadOriginAllowed } from '../server/r2'
+import { getR2UploadErrorMessage, uploadApkToR2 } from '../src/r2Upload'
+import { assertUploadOriginAllowed, sendApiError, type ApiResponse } from '../server/r2'
 
 const originalFetch = globalThis.fetch
 const originalXhr = globalThis.XMLHttpRequest
@@ -14,6 +14,7 @@ let expectedCompleteSize = 0
 let failPartTwoOnce = false
 let holdXhrOpen = false
 let openedXhrCount = 0
+let failInitiate: { status: number; body: Record<string, unknown> } | null = null
 
 test('allows uploads only from configured origins', () => {
   const previousAllowedOrigins = process.env.R2_ALLOWED_ORIGINS
@@ -31,6 +32,44 @@ test('allows uploads only from configured origins', () => {
     if (previousAppUrl === undefined) delete process.env.VITE_APP_URL
     else process.env.VITE_APP_URL = previousAppUrl
   }
+})
+
+test('returns a safe categorized error with the failing multipart stage', () => {
+  let status = 0
+  let responseBody: unknown
+  const logged: unknown[][] = []
+  const originalConsoleError = console.error
+  console.error = (...args: unknown[]) => { logged.push(args) }
+  const response: ApiResponse = {
+    setHeader() {},
+    status(code) { status = code; return this },
+    json(body) { responseBody = body; return this }
+  }
+  const providerError = Object.assign(
+    new Error('test-only secret https://r2.invalid/?X-Amz-Signature=dummy must not be logged'),
+    { name: 'AccessDenied', $metadata: { httpStatusCode: 403 } }
+  )
+
+  try {
+    sendApiError(response, providerError, 'complete')
+  } finally {
+    console.error = originalConsoleError
+  }
+
+  assert.equal(status, 500)
+  assert.deepEqual(responseBody, {
+    error: 'R2 denied the request to complete the APK upload. Verify the bucket-scoped token permissions.',
+    category: 'r2_access_denied',
+    stage: 'complete'
+  })
+  assert.equal(JSON.stringify(logged).includes('test-only secret'), false)
+  assert.equal(JSON.stringify(logged).includes('X-Amz-Signature'), false)
+  assert.deepEqual(logged[0][1], {
+    stage: 'complete',
+    category: 'r2_access_denied',
+    providerCode: 'AccessDenied',
+    upstreamStatus: 403
+  })
 })
 
 class MockXhr {
@@ -72,11 +111,13 @@ function installMocks() {
   cleanupRequests = 0
   expectedCompleteSize = 0
   openedXhrCount = 0
+  failInitiate = null
   globalThis.XMLHttpRequest = MockXhr as unknown as typeof XMLHttpRequest
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input), 'https://abicode.test').pathname
     const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {}
     if (path.endsWith('/initiate')) {
+      if (failInitiate) return Response.json(failInitiate.body, { status: failInitiate.status })
       return Response.json({
         uploadId: 'test-upload-id',
         key: `apps/${appId}/${body.scope === 'release' ? 'releases' : 'apk'}/test-large.apk`,
@@ -132,6 +173,34 @@ test('uploads a file larger than 50 MB and retries a failed multipart part', asy
   assert.equal(openedXhrCount, 5)
   assert.equal(cleanupRequests, 0)
   assert.equal(progress.at(-1), size)
+})
+
+test('surfaces categorized API failures to the upload form', async () => {
+  installMocks()
+  failInitiate = {
+    status: 500,
+    body: {
+      error: 'R2 denied the request to start the APK upload. Verify the bucket-scoped token permissions.',
+      category: 'r2_access_denied',
+      stage: 'initiate'
+    }
+  }
+  const file = new File([new Uint8Array(100)], 'failed.apk', {
+    type: 'application/vnd.android.package-archive'
+  })
+
+  await assert.rejects(
+    uploadApkToR2(file, appId, 'app', 'test-token', () => {}, new AbortController().signal),
+    (error: unknown) => {
+      assert.ok(error instanceof Error)
+      assert.match(error.message, /R2 denied the request to start the APK upload/)
+      assert.equal((error as Error & { category?: string }).category, 'r2_access_denied')
+      assert.equal((error as Error & { stage?: string }).stage, 'initiate')
+      assert.match(getR2UploadErrorMessage(error), /Failure category: r2_access_denied; step: initiate/)
+      return true
+    }
+  )
+  assert.equal(cleanupRequests, 0)
 })
 
 test('uploads an Android release to its R2 release object scope', async () => {
