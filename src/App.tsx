@@ -48,13 +48,13 @@ function Home() {
         <div className="eyebrow"><span className="eyebrow-dot"/> INDEPENDENT SOFTWARE STUDIO</div>
         <h1>Ideas become<br/><em>something real.</em></h1>
         <p className="hero-lede">ABICode is where useful software is imagined, built, and shared. Explore the projects and applications made to solve real problems.</p>
-        <div className="hero-actions"><Link className="button button-primary" to="/admin">Publish Your App <ArrowUpRight size={16}/></Link><a className="text-link" href="#about">Discover ABICode <ArrowUpRight size={16}/></a></div>
+        <div className="hero-actions"><a className="text-link" href="#about">Discover ABICode <ArrowUpRight size={16}/></a></div>
         <div className="hero-note"><span className="note-line"/>Built with curiosity. Shared with purpose.</div>
       </div>
       <div className="hero-art" aria-hidden="true"><div className="art-orbit orbit-one"/><div className="art-orbit orbit-two"/><div className="art-core"><img src="/abicode-mark.svg" alt=""/></div><div className="floating-card card-code"><Code2 size={17}/><span>Build with intent</span></div><div className="floating-card card-app"><Smartphone size={17}/><span>Made for people</span></div><div className="art-caption">A home for what we build.</div></div>
     </div></section>
     <section className="section apps-section" id="applications"><div className="container">
-      <div className="section-heading"><div><div className="eyebrow">APPLICATIONS, ALL IN ONE PLACE</div><h2>Find what <em>fits.</em></h2><p className="marketplace-intro">Explore published web applications and Android apps. Open tools in your browser or download them to your device.</p></div><Link className="text-link" to="/apps">Explore marketplace <ArrowRight size={16}/></Link></div>
+      <div className="section-heading"><div><div className="eyebrow">APPLICATIONS, ALL IN ONE PLACE</div><h2>Find what <em>fits.</em></h2><p className="marketplace-intro">Explore published web applications and Android apps. Open tools in your browser or download them to your device.</p></div></div>
       {loading ? <p className="marketplace-state">Loading published applications...</p> : error ? <div className="notice notice-error">{error}</div> : apps.length ? <div className="app-grid">{apps.slice(0, 3).map(app => <AppCard key={app.id} app={app}/>)}</div> : <div className="marketplace-empty"><Package size={22}/><p>New applications will be listed here as they are published.</p><Link className="text-link" to="/apps">Browse all applications <ArrowRight size={15}/></Link></div>}
     </div></section>
     <section className="section about-page" id="about">
