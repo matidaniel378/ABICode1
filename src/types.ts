@@ -1,7 +1,10 @@
+export type DeliveryType = 'web' | 'android' | 'web_android'
+
 export type AppRecord = {
   id: string
   name: string
   slug: string
+  delivery_type?: DeliveryType
   tagline: string
   description: string
   category: string
@@ -9,6 +12,8 @@ export type AppRecord = {
   icon_url: string | null
   cover_url: string | null
   website_url: string | null
+  apk_file_path?: string | null
+  apk_download_url?: string | null
   is_published: boolean
   created_at: string
   updated_at: string
